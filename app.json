@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "StackedSemaphore",
+    "slug": "stacked-semaphore",
+    "scheme": "stackedsemaphore",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "versionCode": 2,
+      "package": "io.github.swayvsys.stackedsemaphore",
+      "adaptiveIcon": {
+        "backgroundColor": "#0f0f0f",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "./plugins/withCustomNetworkSecurity.js",
+      "./plugins/withWireGuardControl.js",
+      "./plugins/withAndroidBuildOptimization.js",
+      "./plugins/withAndroidReleaseSigning.js",
+      "expo-status-bar",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow StackedSemaphore to unlock with biometrics."
+        }
+      ]
+    ]
+  }
+}

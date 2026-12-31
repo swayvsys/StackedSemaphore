@@ -1,0 +1,8 @@
+v0.1.0:
+- Verschlüsselte Token-Speicherung (Android Keystore / expo-secure-store) & biometrische App-Sperre
+- Multi-Server-Profile & Header-Switcher
+- Dry Run, Diff, Debug, Tags, Deploy-Build-Auswahl & dynamisches Survey-Formular
+- Angepinnte Templates, Semaphore-Views-Filter, letzter Laufstatus & Template-Historie
+- Re-Run, Log-Suche, Zeilenumbruch-Toggle & smartes Follow/Auto-Scroll
+- Ops-Tab (Schedules umschalten, Read-Only-Inventories inkl. PLAY-RECAP-Host-Erkennung, Environments, Events)
+- Einstellbare Polling-Intervalle, Abschluss-Banner/Vibration, CI/CD-Workflows & eigenes App-Icon

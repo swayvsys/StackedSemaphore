@@ -1,0 +1,17 @@
+StackedSemaphore ist ein quelloffener, tracker-freier Android-Client für selbstgehostete Ansible-Semaphore-Instanzen.
+
+Funktionen:
+- Verbindung per Bearer-API-Token, verschlüsselt im Android Keystore (expo-secure-store)
+- Unterstützung für private Root CAs (Step-CA, mkcert) und lokales LAN-HTTP über eigene network_security_config.xml
+- Optionaler 1-Tap-WireGuard-VPN-Toggle direkt im Header
+- Biometrische App-Sperre (Fingerabdruck / Gesicht / Geräte-PIN) mit einstellbarem Timeout
+- Multi-Server-Profile und schneller Projekt-Switcher
+- Task-Dashboard mit Statusfiltern, Live-Laufzeit, Re-Run und konfigurierbarem Auto-Refresh
+- Templates mit Views-Filter-Chips, angepinnten Favoriten, letztem Laufstatus und Historie
+- Bestätigungs-Sheet vor dem Start mit Dry Run, Diff, Debug, Tags, Deploy-Build-Auswahl und dynamischem Survey-Formular
+- Live-Log-Viewer in Monospace mit ANSI-Farben, Fehler/Warn-Quick-Filter, Log-Suche, Zeilenumbruch-Toggle, smartem Follow/Auto-Scroll, Stop-Button, Copy & Share
+- Ops-Tab: Schedules live pausieren/aktivieren, Inventories prüfen (inkl. automatischer PLAY-RECAP-Host-Erkennung für File-Inventories), Environments (read-only, Secret-Werte verborgen) und Projekt-Events
+- 14 integrierte IT-, Ops-, Cloud- & Retro-IT-Themes
+- Zweisprachige Oberfläche: Englisch (Standard) & Deutsch
+
+Keine Tracker. Keine Analytics. Keine Werbung. Kein Firebase. Keine Google Play Services.

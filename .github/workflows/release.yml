@@ -1,0 +1,161 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Version label for manual artifact naming (optional)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build & Sign ABI-Split Release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Generate native Android project (expo prebuild)
+        run: npx expo prebuild --platform android --clean
+
+      - name: Determine release version
+        id: version
+        shell: bash
+        run: |
+          if [[ -n "${{ inputs.release_version }}" ]]; then
+            VER="${{ inputs.release_version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VER="${GITHUB_REF_NAME}"
+          else
+            VER="v$(node -p "require('./app.json').expo.version")"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Building StackedSemaphore ${VER}"
+
+      - name: Validate secrets & decode Android release keystore
+        id: keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=()
+          [[ -z "$ANDROID_KEYSTORE_BASE64" ]] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "$ANDROID_KEYSTORE_PASSWORD" ]] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -z "$ANDROID_KEY_ALIAS" ]] && missing+=("ANDROID_KEY_ALIAS")
+          [[ -z "$ANDROID_KEY_PASSWORD" ]] && missing+=("ANDROID_KEY_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required GitHub Secrets: ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          KEYSTORE_PATH="${RUNNER_TEMP}/stackedsemaphore-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
+          echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed ABI-split release APKs (arm64-v8a, armeabi-v7a, x86_64 + R8)
+        working-directory: android
+        env:
+          RELEASE_STORE_FILE: ${{ steps.keystore.outputs.path }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify signatures of all split APKs (must NOT be Android Debug)
+        shell: bash
+        run: |
+          shopt -s nullglob
+          APKS=(android/app/build/outputs/apk/release/app-*-release.apk)
+          if (( ${#APKS[@]} < 3 )); then
+            echo "::error::Expected at least 3 ABI-split APKs, found ${#APKS[@]}:"
+            ls -la android/app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::apksigner not found in ${ANDROID_HOME}/build-tools"
+            exit 1
+          fi
+          for apk in "${APKS[@]}"; do
+            echo "=== Verifying ${apk} ==="
+            CERT_INFO="$("$APKSIGNER" verify --print-certs "$apk")"
+            echo "$CERT_INFO"
+            if echo "$CERT_INFO" | grep -qi "CN=Android Debug"; then
+              echo "::error::${apk} was signed with the Android Debug certificate instead of the release keystore!"
+              exit 1
+            fi
+          done
+
+      - name: Package split APKs and SHA256SUMS.txt
+        shell: bash
+        run: |
+          shopt -s nullglob
+          mkdir -p dist
+          VERSION="${{ steps.version.outputs.version }}"
+          for apk in android/app/build/outputs/apk/release/app-*-release.apk; do
+            base="$(basename "$apk")"
+            abi="${base#app-}"
+            abi="${abi%-release.apk}"
+            cp "$apk" "dist/StackedSemaphore-${VERSION}-${abi}.apk"
+          done
+          (cd dist && sha256sum StackedSemaphore-*.apk > SHA256SUMS.txt)
+          echo "=== Release artifacts ==="
+          ls -lh dist/
+          cat dist/SHA256SUMS.txt
+
+      - name: Clean up decoded keystore
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${{ steps.keystore.outputs.path }}" && -f "${{ steps.keystore.outputs.path }}" ]]; then
+            shred -u "${{ steps.keystore.outputs.path }}" 2>/dev/null || rm -f "${{ steps.keystore.outputs.path }}"
+          fi
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: StackedSemaphore-${{ steps.version.outputs.version }}-android
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: StackedSemaphore ${{ github.ref_name }}
+          files: dist/*
+          generate_release_notes: true

@@ -1,0 +1,17 @@
+StackedSemaphore is an open-source, zero-tracker Android client for self-hosted Ansible Semaphore servers.
+
+Key Features:
+- Connect with Bearer API tokens stored encrypted via Android Keystore (expo-secure-store)
+- Supports private Root CAs (Step-CA, mkcert) and local LAN HTTP via custom network_security_config.xml
+- Optional 1-tap WireGuard VPN toggle right in the header
+- Biometric App Lock (fingerprint / face / device PIN) with configurable timeout
+- Multi-server profiles & instant project switching
+- Recent tasks dashboard with status filters, runtime ticker, Re-Run, and configurable auto-refresh
+- Templates with Views filter chips, Pinned favorites, last-run status badges, and template history
+- Safety confirmation sheet before launching playbooks with Dry Run, Diff, Debug, Tags, Deploy build picker, and dynamic Survey Variables
+- Live monospace log viewer with ANSI color rendering, Ansible semantic fallback, error/warning quick-filter, log search, line-wrap toggle, smart Follow/auto-scroll, Stop button, Copy & Share
+- Ops tab: manage Schedules (live active toggle), inspect Inventories (with automatic PLAY RECAP host discovery for file-based inventories), Environments (read-only, secret values hidden), and project Events
+- 14 built-in IT, Ops, Cloud & Retro-IT themes with live switching
+- Fully bilingual UI: English (default) & German
+
+Zero trackers. Zero analytics. Zero ads. No Firebase. No Google Play Services.

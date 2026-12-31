@@ -1,0 +1,8 @@
+v0.1.0:
+- Added encrypted token storage (Android Keystore / expo-secure-store) and biometric App Lock
+- Added multi-server profiles and header switcher
+- Added Dry Run, Diff, Debug, Tags, deploy build picker, and dynamic Survey Variable forms
+- Added Pinned templates, Semaphore Views filter chips, last-run badges, and template history
+- Added Re-Run, log search, line-wrap toggle, and smart Follow/auto-scroll
+- Added Ops tab (Schedules toggle, read-only Inventories with PLAY RECAP host discovery, Environments, Events)
+- Added configurable polling intervals, task completion banner/vibration, CI/CD release workflows, and custom icon
