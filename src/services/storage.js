@@ -46,6 +46,7 @@ export const DEFAULT_APP_LOCK_SETTINGS = {
 export const DEFAULT_TASK_ALERT_SETTINGS = {
   enabled: true,
   vibrate: true,
+  systemNotification: false,
 };
 
 export const DEFAULT_WIREGUARD_TUNNEL = '';
@@ -536,6 +537,10 @@ export async function loadTaskAlertSettings() {
         typeof parsed?.vibrate === 'boolean'
           ? parsed.vibrate
           : DEFAULT_TASK_ALERT_SETTINGS.vibrate,
+      systemNotification:
+        typeof parsed?.systemNotification === 'boolean'
+          ? parsed.systemNotification
+          : DEFAULT_TASK_ALERT_SETTINGS.systemNotification,
     };
   } catch (_err) {
     return { ...DEFAULT_TASK_ALERT_SETTINGS };
@@ -549,6 +554,10 @@ export async function saveTaskAlertSettings(partial) {
       typeof partial?.enabled === 'boolean' ? partial.enabled : current.enabled,
     vibrate:
       typeof partial?.vibrate === 'boolean' ? partial.vibrate : current.vibrate,
+    systemNotification:
+      typeof partial?.systemNotification === 'boolean'
+        ? partial.systemNotification
+        : current.systemNotification,
   };
   try {
     await AsyncStorage.setItem(

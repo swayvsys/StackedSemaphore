@@ -57,7 +57,9 @@ import {
   openOwnAppSettings,
 } from './src/services/wireguard';
 import { shouldLockOnResume } from './src/services/appLock';
+import { sendTaskCompletionNotification } from './src/services/taskNotifier';
 import {
+  normalizeTaskStatus,
   hasActiveTasks,
   countTasksByFilter,
   getLatestTaskByTemplate,
@@ -243,11 +245,27 @@ function AppContent() {
         // ignore if unsupported
       }
     }
+    if (prefs.systemNotification) {
+      const status = normalizeTaskStatus(task.status);
+      const isError = status === 'error' || status === 'rejected';
+      const title =
+        status === 'success'
+          ? t('toast.taskSuccess')
+          : isError
+          ? t('toast.taskFailed')
+          : t('toast.taskStopped');
+      sendTaskCompletionNotification({
+        taskId: task.id,
+        title,
+        body: `${templateName} (#${task.id})`,
+        isError,
+      });
+    }
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       setTaskAlertBanner(null);
     }, 7000);
-  }, []);
+  }, [t]);
 
   const refreshVpnStatus = useCallback(async () => {
     const status = await getWireGuardStatus();
@@ -971,16 +989,29 @@ function AppContent() {
     [activeProject?.id, schedules, serverUrl, apiToken]
   );
 
-  const handleTaskUpdatedFromLog = useCallback((updatedTask) => {
-    if (!updatedTask || updatedTask.id === undefined) return;
-    setTasks((prev) =>
-      prev.map((item) =>
+  const handleTaskUpdatedFromLog = useCallback(
+    (updatedTask) => {
+      if (!updatedTask || updatedTask.id === undefined) return;
+      const prevTask = prevTasksRef.current.find(
+        (item) => String(item.id) === String(updatedTask.id)
+      );
+      const finished = prevTask
+        ? detectFinishedTasks([prevTask], [updatedTask])
+        : [];
+      if (finished.length > 0) {
+        showCompletionToast(finished[0]);
+      }
+
+      const nextList = prevTasksRef.current.map((item) =>
         String(item.id) === String(updatedTask.id)
           ? { ...item, ...updatedTask }
           : item
-      )
-    );
-  }, []);
+      );
+      prevTasksRef.current = nextList;
+      setTasks(nextList);
+    },
+    [showCompletionToast]
+  );
 
   if (isInitializing) {
     return (
@@ -1052,6 +1083,9 @@ function AppContent() {
           serverUrl={serverUrl}
           apiToken={apiToken}
           projectId={activeProject?.id || ''}
+          cachedTasks={tasks}
+          inventories={inventories}
+          templates={templates}
           initialOverrides={runModalOverrides}
           isSubmitting={isStartingTask}
           error={runModalError}
@@ -1237,6 +1271,8 @@ function AppContent() {
         apiToken={apiToken}
         projectId={activeProject?.id || ''}
         cachedTasks={tasks}
+        inventories={inventories}
+        templates={templates}
         initialOverrides={runModalOverrides}
         isSubmitting={isStartingTask}
         error={runModalError}

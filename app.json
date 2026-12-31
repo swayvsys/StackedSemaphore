@@ -3,7 +3,7 @@
     "name": "StackedSemaphore",
     "slug": "stacked-semaphore",
     "scheme": "stackedsemaphore",
-    "version": "0.1.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -11,7 +11,7 @@
       "supportsTablet": true
     },
     "android": {
-      "versionCode": 2,
+      "versionCode": 3,
       "package": "io.github.swayvsys.stackedsemaphore",
       "adaptiveIcon": {
         "backgroundColor": "#0f0f0f",
@@ -24,8 +24,10 @@
     "plugins": [
       "./plugins/withCustomNetworkSecurity.js",
       "./plugins/withWireGuardControl.js",
+      "./plugins/withTaskNotifier.js",
       "./plugins/withAndroidBuildOptimization.js",
       "./plugins/withAndroidReleaseSigning.js",
+      "expo-sharing",
       "expo-status-bar",
       "expo-secure-store",
       [

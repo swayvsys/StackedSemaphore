@@ -1,0 +1,5 @@
+v1.1.0:
+- New Semaphore-inspired geometric app icon
+- Export task output directly as a .log file via Android Share/Save sheet
+- Tracker-free local Android system notifications when tasks complete or fail (zero Firebase / Play Services)
+- Quick-pick Limit host chips directly in the Run confirmation modal

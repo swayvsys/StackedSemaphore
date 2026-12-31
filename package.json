@@ -1,6 +1,6 @@
 {
   "name": "stacked-semaphore",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "description": "Tracker-free, homelab-first Android client for Ansible Semaphore",
   "license": "MIT",
   "repository": {
@@ -14,8 +14,10 @@
     "expo": "^58.0.0",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
+    "expo-file-system": "~58.0.18",
     "expo-local-authentication": "~58.0.3",
     "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.25",
     "expo-status-bar": "~58.0.6",
     "lucide-react-native": "^1.55.0",
     "nativewind": "^4.2.7",

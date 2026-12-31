@@ -30,6 +30,7 @@ import {
   RotateCcw,
   ChevronDown,
   WrapText,
+  FileDown,
 } from 'lucide-react-native';
 import StatusBadge from '../components/StatusBadge';
 import { useTheme } from '../theme/ThemeContext';
@@ -45,6 +46,7 @@ import {
   stripAnsi,
   isErrorOrWarningLine,
 } from '../utils/ansiParser';
+import { exportTaskLogFile } from '../utils/logExportHelper';
 import { isTaskActive, resolveTemplateName } from '../utils/taskHelpers';
 import { formatDuration, formatLogTime } from '../utils/formatDate';
 
@@ -75,6 +77,7 @@ export default function TaskLogScreen({
   const [autoScroll, setAutoScroll] = useState(true);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -261,6 +264,25 @@ export default function TaskLogScreen({
       });
     } catch (_err) {
       // User dismissed share sheet
+    }
+  };
+
+  const handleExportLogFile = async () => {
+    if (isExporting || outputLines.length === 0) return;
+    setIsExporting(true);
+    try {
+      await exportTaskLogFile({
+        task: task || initialTask,
+        templateName,
+        outputLines,
+      });
+    } catch (err) {
+      Alert.alert(
+        t('common.error'),
+        err?.message || t('logs.exportError')
+      );
+    } finally {
+      if (mountedRef.current) setIsExporting(false);
     }
   };
 
@@ -642,6 +664,39 @@ export default function TaskLogScreen({
             className="items-center justify-center"
           >
             <Share2 size={13} color={colors.foregroundSecondary} />
+          </TouchableOpacity>
+
+          {/* Export as .log file */}
+          <TouchableOpacity
+            onPress={handleExportLogFile}
+            disabled={outputLines.length === 0 || isExporting}
+            activeOpacity={0.75}
+            style={{
+              backgroundColor: colors.background,
+              borderColor: colors.border,
+              borderWidth: 1,
+              borderRadius: 8,
+              paddingHorizontal: 8,
+              paddingVertical: 6,
+              gap: 3,
+              opacity: outputLines.length === 0 ? 0.5 : 1,
+            }}
+            className="flex-row items-center"
+          >
+            {isExporting ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <FileDown size={13} color={colors.foregroundSecondary} />
+            )}
+            <Text
+              style={{
+                color: colors.foregroundSecondary,
+                fontFamily: MONO_FONT,
+                fontSize: 10.5,
+              }}
+            >
+              {t('logs.exportLog')}
+            </Text>
           </TouchableOpacity>
 
           {/* Re-Run (when task finished) */}

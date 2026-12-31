@@ -17,12 +17,31 @@ if (typeof moduleApi.registerHooks === 'function') {
       multiRemove: async (keys) => { for (const k of keys) store.delete(k); },
     };
   `;
+  const rnStub = `
+    export const Platform = { OS: 'android', Version: 34 };
+    export const PermissionsAndroid = { request: async () => 'granted' };
+  `;
+  const notifierStub = `
+    export default null;
+  `;
   globalThis.__testAsyncStoreMap = asyncStoreMap;
   moduleApi.registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier === '@react-native-async-storage/async-storage') {
         return {
           url: `data:text/javascript,${encodeURIComponent(asyncStorageStub)}`,
+          shortCircuit: true,
+        };
+      }
+      if (specifier === 'react-native') {
+        return {
+          url: `data:text/javascript,${encodeURIComponent(rnStub)}`,
+          shortCircuit: true,
+        };
+      }
+      if (specifier === '../../modules/task-notifier') {
+        return {
+          url: `data:text/javascript,${encodeURIComponent(notifierStub)}`,
           shortCircuit: true,
         };
       }
@@ -346,7 +365,7 @@ function createMockSecureStore() {
     assert.deepStrictEqual(await storage.loadAppLockSettings(), { enabled: true, timeoutSeconds: 60 });
 
     const alertSaved = await storage.saveTaskAlertSettings({ enabled: false, vibrate: false });
-    assert.deepStrictEqual(alertSaved, { enabled: false, vibrate: false });
+    assert.deepStrictEqual(alertSaved, { enabled: false, vibrate: false, systemNotification: false });
 
     assert.strictEqual(appLock.shouldLockOnResume({ enabled: false, timeoutSeconds: 0, backgroundedAt: 1000, now: 9999 }), false);
     assert.strictEqual(appLock.shouldLockOnResume({ enabled: true, timeoutSeconds: 60, backgroundedAt: 1000, now: 30000 }), false);
@@ -390,6 +409,10 @@ function createMockSecureStore() {
     assert.strictEqual(sentBody.build_task_id, 88);
   });
 
+  const logExport = await import(toFileUrl('src/utils/logExportHelper.js'));
+  const taskNotifier = await import(toFileUrl('src/services/taskNotifier.js'));
+  const withTaskNotifier = require('../plugins/withTaskNotifier.js');
+
   check('release infrastructure files exist with StackedSemaphore branding', () => {
     const root = path.resolve(__dirname, '..');
     const requiredFiles = [
@@ -401,10 +424,12 @@ function createMockSecureStore() {
       'fastlane/metadata/android/en-US/short_description.txt',
       'fastlane/metadata/android/en-US/full_description.txt',
       'fastlane/metadata/android/en-US/changelogs/2.txt',
+      'fastlane/metadata/android/en-US/changelogs/3.txt',
       'fastlane/metadata/android/de-DE/title.txt',
       'fastlane/metadata/android/de-DE/short_description.txt',
       'fastlane/metadata/android/de-DE/full_description.txt',
       'fastlane/metadata/android/de-DE/changelogs/2.txt',
+      'fastlane/metadata/android/de-DE/changelogs/3.txt',
     ];
     for (const rel of requiredFiles) {
       assert.ok(fs.existsSync(path.join(root, rel)), `Missing release file: ${rel}`);
@@ -412,6 +437,99 @@ function createMockSecureStore() {
     const releaseYml = fs.readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8');
     assert.ok(releaseYml.includes('StackedSemaphore-'));
     assert.ok(!releaseYml.includes('StackedMemos'));
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const appCfg = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+    assert.strictEqual(pkg.version, '1.1.0');
+    assert.strictEqual(appCfg.expo.version, '1.1.0');
+    assert.strictEqual(appCfg.expo.android.versionCode, 3);
+  });
+
+  check('logExportHelper builds safe filenames and ANSI-stripped content', () => {
+    assert.strictEqual(
+      logExport.buildLogExportFilename(42, 'Deploy Homelab / Prod!'),
+      'semaphore-task-42-deploy-homelab-prod.log'
+    );
+    const content = logExport.buildLogExportContent({
+      task: { id: 42, status: 'success', limit: 'web01' },
+      templateName: 'Patch',
+      outputLines: [{ output: '\x1b[0;32mok: [web01]\x1b[0m' }],
+    });
+    assert.ok(content.includes('Task ID: #42'));
+    assert.ok(content.includes('Template: Patch'));
+    assert.ok(content.includes('Limit: web01'));
+    assert.ok(content.includes('ok: [web01]'));
+    assert.ok(!content.includes('\x1b['));
+  });
+
+  check('extractHostsFromStaticInventory parses INI & YAML and toggleLimitHost toggles cleanly', () => {
+    const ini = `
+# comment
+[webservers]
+web01 ansible_host=10.0.0.1
+web02
+[webservers:vars]
+ansible_user=root
+[db]
+db01
+`;
+    assert.deepStrictEqual(
+      helpers.extractHostsFromStaticInventory(ini),
+      ['db', 'db01', 'web01', 'web02', 'webservers']
+    );
+
+    const yaml = `
+all:
+  hosts:
+    pve01:
+      ansible_host: 10.0.0.10
+    pve02:
+`;
+    assert.deepStrictEqual(
+      helpers.extractHostsFromStaticInventory(yaml),
+      ['pve01', 'pve02']
+    );
+
+    assert.strictEqual(helpers.toggleLimitHost('', 'web01'), 'web01');
+    assert.strictEqual(helpers.toggleLimitHost('web01', 'db01'), 'web01,db01');
+    assert.strictEqual(helpers.toggleLimitHost('web01,db01', 'web01'), 'db01');
+  });
+
+  await checkAsync('taskNotifier wrapper and storage systemNotification persistence work', async () => {
+    let notified = null;
+    const mockMod = {
+      hasNotificationPermission: async () => true,
+      notifyTaskStatus: async (taskId, title, body, isError) => {
+        notified = { taskId, title, body, isError };
+        return { ok: true };
+      },
+    };
+    assert.strictEqual(
+      taskNotifier.isNativeTaskNotifierAvailable({ nativeModule: mockMod, platformOs: 'android' }),
+      true
+    );
+    assert.strictEqual(
+      await taskNotifier.requestNotificationPermission({ nativeModule: mockMod, platformOs: 'android' }),
+      true
+    );
+    const res = await taskNotifier.sendTaskCompletionNotification({
+      taskId: 77,
+      title: 'Done',
+      body: 'Patch (#77)',
+      isError: false,
+      nativeModule: mockMod,
+      platformOs: 'android',
+    });
+    assert.strictEqual(res.ok, true);
+    assert.deepStrictEqual(notified, { taskId: 77, title: 'Done', body: 'Patch (#77)', isError: false });
+
+    const savedAlerts = await storage.saveTaskAlertSettings({
+      enabled: true,
+      vibrate: false,
+      systemNotification: true,
+    });
+    assert.deepStrictEqual(savedAlerts, { enabled: true, vibrate: false, systemNotification: true });
+    assert.strictEqual(typeof withTaskNotifier, 'function');
   });
 
   console.log(`\nALL ${passed} V0.1.0 FEATURE TESTS PASSED!`);

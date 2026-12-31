@@ -1,0 +1,5 @@
+v1.1.0:
+- Neues, von Semaphore inspiriertes geometrisches App-Icon
+- Task-Logs direkt als .log-Datei über das Android Share-/Speichern-Sheet exportieren
+- Tracker-freie lokale Android-Systembenachrichtigungen bei Task-Abschluss oder Fehler (ohne Firebase / Play Services)
+- Schnelle Limit-Host-Chips direkt im Run-Bestätigungs-Modal

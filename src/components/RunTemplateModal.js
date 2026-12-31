@@ -29,8 +29,19 @@ import {
 } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
-import { fetchTemplate, fetchTemplateTasks } from '../services/semaphoreApi';
+import {
+  fetchTemplate,
+  fetchTemplateTasks,
+  fetchTaskOutput,
+} from '../services/semaphoreApi';
 import { formatRelativeTime } from '../utils/formatDate';
+import {
+  extractHostsFromStaticInventory,
+  extractHostsFromTaskOutput,
+  findLatestTaskForInventory,
+  parseTagList,
+  toggleLimitHost,
+} from '../utils/taskHelpers';
 import {
   normalizeSurveyVars,
   buildInitialSurveyValues,
@@ -59,6 +70,8 @@ function RunTemplateModalInner({
   apiToken = '',
   projectId = '',
   cachedTasks = [],
+  inventories = [],
+  templates = [],
   initialOverrides = null,
   isSubmitting = false,
   error = null,
@@ -93,6 +106,11 @@ function RunTemplateModalInner({
   const [buildTasks, setBuildTasks] = useState([]);
   const [loadingBuilds, setLoadingBuilds] = useState(false);
   const [selectedBuildTaskId, setSelectedBuildTaskId] = useState(null);
+  const [resolvedInventoryId, setResolvedInventoryId] = useState(
+    template?.inventory_id ?? null
+  );
+  const [suggestedHosts, setSuggestedHosts] = useState([]);
+  const [loadingHosts, setLoadingHosts] = useState(false);
   const [localError, setLocalError] = useState(null);
 
   useEffect(() => {
@@ -127,6 +145,9 @@ function RunTemplateModalInner({
           detail.build_template_id
         ) {
           setBuildTemplateId(detail.build_template_id);
+        }
+        if (detail.inventory_id !== undefined && detail.inventory_id !== null) {
+          setResolvedInventoryId(detail.inventory_id);
         }
       })
       .catch(() => {
@@ -176,6 +197,67 @@ function RunTemplateModalInner({
       active = false;
     };
   }, [visible, buildTemplateId, serverUrl, apiToken, projectId, cachedTasks]);
+
+  useEffect(() => {
+    if (!visible || !resolvedInventoryId) return undefined;
+    let active = true;
+
+    const inv = (Array.isArray(inventories) ? inventories : []).find(
+      (item) => item && String(item.id) === String(resolvedInventoryId)
+    );
+
+    if (inv && String(inv.type || '').toLowerCase() !== 'file' && inv.inventory) {
+      const staticHosts = extractHostsFromStaticInventory(inv.inventory);
+      Promise.resolve().then(() => {
+        if (active) {
+          setSuggestedHosts(staticHosts);
+          setLoadingHosts(false);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!serverUrl || !apiToken || !projectId) return undefined;
+    const latestTask = findLatestTaskForInventory(
+      resolvedInventoryId,
+      cachedTasks,
+      templates
+    );
+    if (!latestTask) return undefined;
+
+    fetchTaskOutput({
+      serverUrl,
+      apiToken,
+      projectId,
+      taskId: latestTask.id,
+    })
+      .then((lines) => {
+        if (!active) return;
+        const hosts = extractHostsFromTaskOutput(lines).map((h) => h.host);
+        setSuggestedHosts(hosts.slice(0, 24));
+      })
+      .catch(() => {
+        // non-fatal
+      })
+      .finally(() => {
+        if (active) setLoadingHosts(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    visible,
+    resolvedInventoryId,
+    inventories,
+    cachedTasks,
+    templates,
+    serverUrl,
+    apiToken,
+    projectId,
+  ]);
 
   const handleConfirm = () => {
     if (isSubmitting) return;
@@ -770,6 +852,62 @@ function RunTemplateModalInner({
                     fontSize: 13,
                   }}
                 />
+
+                {(suggestedHosts.length > 0 || loadingHosts) && (
+                  <View style={{ marginTop: 8 }}>
+                    <Text
+                      style={{ color: colors.mutedForeground, fontFamily: monoFont }}
+                      className="text-[10.5px] font-semibold mb-1.5"
+                    >
+                      {loadingHosts
+                        ? t('runModal.limitLoadingHosts')
+                        : t('runModal.limitQuickHosts')}
+                    </Text>
+                    <View style={{ gap: 6 }} className="flex-row flex-wrap">
+                      {(() => {
+                        const selectedSet = new Set(parseTagList(limit));
+                        return suggestedHosts.map((host) => {
+                          const isSelected = selectedSet.has(host);
+                          return (
+                            <TouchableOpacity
+                              key={`limit-chip-${host}`}
+                              onPress={() =>
+                                setLimit((prev) => toggleLimitHost(prev, host))
+                              }
+                              disabled={isSubmitting}
+                              activeOpacity={0.75}
+                              style={{
+                                backgroundColor: isSelected
+                                  ? colors.primarySoftStrong
+                                  : colors.card,
+                                borderColor: isSelected
+                                  ? colors.primary
+                                  : colors.border,
+                                borderWidth: 1,
+                                borderRadius: 999,
+                                paddingHorizontal: 9,
+                                paddingVertical: 4,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  color: isSelected
+                                    ? colors.primary
+                                    : colors.foregroundSecondary,
+                                  fontFamily: monoFont,
+                                  fontSize: 10.5,
+                                  fontWeight: isSelected ? '700' : '500',
+                                }}
+                              >
+                                {host}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        });
+                      })()}
+                    </View>
+                  </View>
+                )}
               </View>
 
               {/* Optional message input */}

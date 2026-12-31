@@ -293,3 +293,102 @@ export function findLatestTaskForInventory(inventoryId, tasks = [], templates = 
   }
   return latest;
 }
+
+/**
+ * Extracts hosts and groups from static INI or YAML Ansible inventory text.
+ * Skips comments and `:vars` / `:children` variable lines; caps at 40 entries.
+ */
+export function extractHostsFromStaticInventory(rawText, { maxEntries = 40 } = {}) {
+  const text = String(rawText || '').trim();
+  if (!text) return [];
+
+  const found = new Set();
+  const lines = text.split(/\r?\n/);
+
+  let inVarsSection = false;
+  let inYamlHostsBlock = false;
+  let yamlHostsIndent = -1;
+  let yamlHostEntryIndent = -1;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) {
+      continue;
+    }
+
+    // INI section header: [webservers] or [webservers:vars]
+    const sectionMatch = /^\[([^\]]+)\]$/.exec(trimmed);
+    if (sectionMatch) {
+      inYamlHostsBlock = false;
+      yamlHostEntryIndent = -1;
+      const header = sectionMatch[1].trim();
+      if (/:vars$/i.test(header) || /:children$/i.test(header)) {
+        inVarsSection = true;
+      } else {
+        inVarsSection = false;
+        if (header) found.add(header);
+      }
+      continue;
+    }
+
+    // YAML hosts: block detection
+    const indent = rawLine.length - rawLine.trimStart().length;
+    if (/^hosts\s*:\s*$/i.test(trimmed)) {
+      inYamlHostsBlock = true;
+      yamlHostsIndent = indent;
+      yamlHostEntryIndent = -1;
+      continue;
+    }
+    if (inYamlHostsBlock) {
+      if (indent <= yamlHostsIndent) {
+        inYamlHostsBlock = false;
+        yamlHostEntryIndent = -1;
+      } else {
+        if (yamlHostEntryIndent === -1) {
+          yamlHostEntryIndent = indent;
+        }
+        if (indent === yamlHostEntryIndent) {
+          const yamlHostMatch = /^([a-zA-Z0-9._-]+)\s*:/.exec(trimmed);
+          if (
+            yamlHostMatch &&
+            !['vars', 'children', 'hosts'].includes(yamlHostMatch[1].toLowerCase())
+          ) {
+            found.add(yamlHostMatch[1]);
+          }
+        }
+        continue;
+      }
+    }
+
+    // Skip INI :vars or key=value lines
+    if (inVarsSection || trimmed.includes(':')) {
+      continue;
+    }
+
+    const firstToken = trimmed.split(/\s+/)[0];
+    if (firstToken && !firstToken.includes('=') && /^[a-zA-Z0-9._-]+$/.test(firstToken)) {
+      found.add(firstToken);
+    }
+
+    if (found.size >= maxEntries) break;
+  }
+
+  return Array.from(found).slice(0, maxEntries).sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Toggles a host/group name inside a comma-separated Ansible `--limit` string.
+ */
+export function toggleLimitHost(currentLimit, host) {
+  const target = String(host || '').trim();
+  if (!target) return String(currentLimit || '').trim();
+
+  const existing = parseTagList(currentLimit);
+  const idx = existing.indexOf(target);
+  if (idx >= 0) {
+    existing.splice(idx, 1);
+  } else {
+    existing.push(target);
+  }
+  return existing.join(',');
+}

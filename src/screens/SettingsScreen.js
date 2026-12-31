@@ -42,6 +42,10 @@ import {
   getBiometricCapabilities,
   authenticateWithBiometrics,
 } from '../services/appLock';
+import {
+  isNativeTaskNotifierAvailable,
+  requestNotificationPermission,
+} from '../services/taskNotifier';
 
 const APP_LOCK_TIMEOUT_OPTIONS = [
   { seconds: 0, labelKey: 'appLock.timeoutImmediate' },
@@ -74,7 +78,7 @@ export default function SettingsScreen({
   onOpenWireGuardApp,
   appLockSettings = { enabled: false, timeoutSeconds: 0 },
   onChangeAppLockSettings,
-  taskAlertSettings = { enabled: true, vibrate: true },
+  taskAlertSettings = { enabled: true, vibrate: true, systemNotification: false },
   onChangeTaskAlertSettings,
   pollingSettings = DEFAULT_POLLING_SETTINGS,
   onChangePollingSettings,
@@ -89,6 +93,7 @@ export default function SettingsScreen({
   const [testingConn, setTestingConn] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [keystoreEncrypted, setKeystoreEncrypted] = useState(null);
+  const notifierAvailable = isNativeTaskNotifierAvailable();
 
   const monoFont = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
 
@@ -158,6 +163,24 @@ export default function SettingsScreen({
       return;
     }
     await onChangeAppLockSettings({ enabled: true });
+  };
+
+  const handleToggleSystemNotification = async (nextEnabled) => {
+    if (!onChangeTaskAlertSettings) return;
+    if (!nextEnabled) {
+      await onChangeTaskAlertSettings({ systemNotification: false });
+      return;
+    }
+    if (!notifierAvailable) {
+      Alert.alert(t('settings.alertsTitle'), t('settings.alertsSystemApkOnly'));
+      return;
+    }
+    const granted = await requestNotificationPermission();
+    if (!granted) {
+      Alert.alert(t('settings.alertsTitle'), t('settings.alertsPermDenied'));
+      return;
+    }
+    await onChangeTaskAlertSettings({ systemNotification: true });
   };
 
   const handleConfirmDeleteProfile = (profile) => {
@@ -837,7 +860,7 @@ export default function SettingsScreen({
 
           <View
             style={{ opacity: taskAlertSettings?.enabled ? 1 : 0.45 }}
-            className="flex-row items-center justify-between"
+            className="flex-row items-center justify-between mb-2"
           >
             <Text style={{ color: colors.foreground }} className="text-xs font-semibold">
               {t('settings.alertsVibrate')}
@@ -851,6 +874,42 @@ export default function SettingsScreen({
               trackColor={{ false: colors.border, true: colors.primary }}
               thumbColor={
                 taskAlertSettings?.vibrate
+                  ? colors.foreground
+                  : colors.mutedForeground
+              }
+            />
+          </View>
+
+          <View
+            style={{
+              opacity: taskAlertSettings?.enabled ? 1 : 0.45,
+              borderTopWidth: 1,
+              borderTopColor: colors.borderSubtle,
+              paddingTop: 10,
+              marginTop: 2,
+            }}
+            className="flex-row items-center justify-between"
+          >
+            <View className="flex-1 pr-3">
+              <Text style={{ color: colors.foreground }} className="text-xs font-semibold">
+                {t('settings.alertsSystem')}
+              </Text>
+              {!notifierAvailable && (
+                <Text
+                  style={{ color: colors.warning }}
+                  className="text-[10.5px] mt-0.5"
+                >
+                  {t('settings.alertsSystemApkOnly')}
+                </Text>
+              )}
+            </View>
+            <Switch
+              disabled={!taskAlertSettings?.enabled}
+              value={Boolean(taskAlertSettings?.systemNotification)}
+              onValueChange={handleToggleSystemNotification}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={
+                taskAlertSettings?.systemNotification
                   ? colors.foreground
                   : colors.mutedForeground
               }
