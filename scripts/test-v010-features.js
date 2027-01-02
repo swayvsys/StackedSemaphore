@@ -412,6 +412,93 @@ function createMockSecureStore() {
   const logExport = await import(toFileUrl('src/utils/logExportHelper.js'));
   const taskNotifier = await import(toFileUrl('src/services/taskNotifier.js'));
   const withTaskNotifier = require('../plugins/withTaskNotifier.js');
+  const cron = await import(toFileUrl('src/utils/cronHelpers.js'));
+
+  check('cronHelpers validate, parse, build, and describe expressions accurately', () => {
+    // Validation
+    assert.strictEqual(cron.validateCronExpression('@daily').valid, true);
+    assert.strictEqual(cron.validateCronExpression('*/15 * * * *').valid, true);
+    assert.strictEqual(cron.validateCronExpression('30 3 * * 1,4').valid, true);
+    assert.strictEqual(cron.validateCronExpression('0 2-6/2 1-15 * 1-5').valid, true);
+    assert.strictEqual(cron.validateCronExpression('').valid, false);
+    assert.strictEqual(cron.validateCronExpression('0 3 * *').valid, false);
+    assert.strictEqual(cron.validateCronExpression('60 3 * * *').valid, false);
+    assert.strictEqual(cron.validateCronExpression('0 24 * * *').valid, false);
+    assert.strictEqual(cron.validateCronExpression('0 3 32 * *').valid, false);
+    assert.strictEqual(cron.validateCronExpression('0 3 * 13 *').valid, false);
+
+    // Parse & build round-trips
+    const pInterval = cron.parseCronForBuilder('*/15 * * * *');
+    assert.strictEqual(pInterval.mode, 'interval');
+    assert.strictEqual(pInterval.intervalUnit, 'min');
+    assert.strictEqual(pInterval.intervalValue, 15);
+    assert.strictEqual(cron.buildCronFromBuilder(pInterval), '*/15 * * * *');
+
+    const pHours = cron.parseCronForBuilder('0 */4 * * *');
+    assert.strictEqual(pHours.mode, 'interval');
+    assert.strictEqual(pHours.intervalUnit, 'hour');
+    assert.strictEqual(pHours.intervalValue, 4);
+    assert.strictEqual(cron.buildCronFromBuilder(pHours), '0 */4 * * *');
+
+    const pDaily = cron.parseCronForBuilder('30 3 * * *');
+    assert.strictEqual(pDaily.mode, 'daily');
+    assert.strictEqual(cron.buildCronFromBuilder(pDaily), '30 3 * * *');
+
+    const pWeekly = cron.parseCronForBuilder('15 22 * * 1,4,7');
+    assert.strictEqual(pWeekly.mode, 'weekly');
+    assert.deepStrictEqual(pWeekly.weekdays, [0, 1, 4]);
+    assert.strictEqual(cron.buildCronFromBuilder(pWeekly), '15 22 * * 0,1,4');
+
+    const pMonthly = cron.parseCronForBuilder('0 5 10 * *');
+    assert.strictEqual(pMonthly.mode, 'monthly');
+    assert.strictEqual(pMonthly.dayOfMonth, 10);
+    assert.strictEqual(cron.buildCronFromBuilder(pMonthly), '0 5 10 * *');
+
+    assert.strictEqual(cron.parseCronForBuilder('0 3 1-5 * 1').mode, 'custom');
+
+    // Descriptions EN & DE
+    assert.strictEqual(cron.describeCronExpression('0 */6 * * *', 'en'), 'Every 6 hours');
+    assert.strictEqual(cron.describeCronExpression('0 */6 * * *', 'de'), 'Alle 6 Std.');
+    assert.strictEqual(cron.describeCronExpression('0 4 * * 1,4', 'de'), 'Mo, Do um 04:00');
+    assert.strictEqual(cron.describeCronExpression('30 2 15 * *', 'en'), 'Monthly on day 15 at 02:30');
+    assert.strictEqual(cron.describeCronExpression('30 2 15 * *', 'de'), 'Monatlich am 15. um 02:30');
+  });
+
+  await checkAsync('updateSchedule sends PUT with updated cron_format, name, and active', async () => {
+    let sent = null;
+    const mockFetch = async (url, init) => {
+      sent = { url, method: init.method, body: JSON.parse(init.body) };
+      return createMockResponse({ status: 204, body: '' });
+    };
+    const schedule = {
+      id: 7,
+      project_id: 1,
+      template_id: 3,
+      name: 'Nightly Patch',
+      cron_format: '0 3 * * *',
+      active: true,
+    };
+    await api.updateSchedule({
+      serverUrl: 'http://10.0.0.1:3000',
+      apiToken: 'tok',
+      projectId: 1,
+      schedule,
+      cronFormat: '30 4 * * 0,3',
+      name: 'Bi-Weekly Patch',
+      active: false,
+      fetchImpl: mockFetch,
+    });
+    assert.strictEqual(sent.method, 'PUT');
+    assert.strictEqual(sent.url, 'http://10.0.0.1:3000/api/project/1/schedules/7');
+    assert.deepStrictEqual(sent.body, {
+      id: 7,
+      project_id: 1,
+      template_id: 3,
+      name: 'Bi-Weekly Patch',
+      cron_format: '30 4 * * 0,3',
+      active: false,
+    });
+  });
 
   check('release infrastructure files exist with StackedSemaphore branding', () => {
     const root = path.resolve(__dirname, '..');
@@ -425,11 +512,13 @@ function createMockSecureStore() {
       'fastlane/metadata/android/en-US/full_description.txt',
       'fastlane/metadata/android/en-US/changelogs/2.txt',
       'fastlane/metadata/android/en-US/changelogs/3.txt',
+      'fastlane/metadata/android/en-US/changelogs/4.txt',
       'fastlane/metadata/android/de-DE/title.txt',
       'fastlane/metadata/android/de-DE/short_description.txt',
       'fastlane/metadata/android/de-DE/full_description.txt',
       'fastlane/metadata/android/de-DE/changelogs/2.txt',
       'fastlane/metadata/android/de-DE/changelogs/3.txt',
+      'fastlane/metadata/android/de-DE/changelogs/4.txt',
     ];
     for (const rel of requiredFiles) {
       assert.ok(fs.existsSync(path.join(root, rel)), `Missing release file: ${rel}`);
@@ -440,9 +529,9 @@ function createMockSecureStore() {
 
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const appCfg = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-    assert.strictEqual(pkg.version, '1.1.0');
-    assert.strictEqual(appCfg.expo.version, '1.1.0');
-    assert.strictEqual(appCfg.expo.android.versionCode, 3);
+    assert.strictEqual(pkg.version, '1.2.0');
+    assert.strictEqual(appCfg.expo.version, '1.2.0');
+    assert.strictEqual(appCfg.expo.android.versionCode, 4);
   });
 
   check('logExportHelper builds safe filenames and ANSI-stripped content', () => {

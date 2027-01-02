@@ -43,6 +43,7 @@ import {
   fetchViews,
   fetchSchedules,
   setScheduleActive,
+  updateSchedule,
   fetchInventories,
   fetchEnvironments,
   fetchRepositories,
@@ -989,6 +990,35 @@ function AppContent() {
     [activeProject?.id, schedules, serverUrl, apiToken]
   );
 
+  const handleUpdateSchedule = useCallback(
+    async (schedule, { cronFormat, name, active }) => {
+      if (!activeProject?.id || !schedule?.id) return;
+      const updated = await updateSchedule({
+        serverUrl,
+        apiToken,
+        projectId: activeProject.id,
+        schedule,
+        cronFormat,
+        name,
+        active,
+      });
+      setSchedules((prev) =>
+        prev.map((s) =>
+          s.id === schedule.id
+            ? {
+                ...s,
+                ...(updated && typeof updated === 'object' ? updated : {}),
+                cron_format: cronFormat,
+                name,
+                active: Boolean(active),
+              }
+            : s
+        )
+      );
+    },
+    [activeProject?.id, serverUrl, apiToken]
+  );
+
   const handleTaskUpdatedFromLog = useCallback(
     (updatedTask) => {
       if (!updatedTask || updatedTask.id === undefined) return;
@@ -1186,6 +1216,7 @@ function AppContent() {
             isRefreshing={tasksRefreshing}
             onRefresh={() => refreshProjectsAndData({ manual: true })}
             onToggleSchedule={handleToggleSchedule}
+            onUpdateSchedule={handleUpdateSchedule}
             onOpenProjectSwitcher={() => setShowProjectSwitcher(true)}
           />
         )}

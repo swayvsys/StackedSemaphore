@@ -1,6 +1,6 @@
 {
   "name": "stacked-semaphore",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Tracker-free, homelab-first Android client for Ansible Semaphore",
   "license": "MIT",
   "repository": {

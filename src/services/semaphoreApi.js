@@ -348,6 +348,40 @@ export async function setScheduleActive({
 }
 
 /**
+ * Updates an existing schedule (cron_format, name, active).
+ * PUT /api/project/{projectId}/schedules/{scheduleId}
+ */
+export async function updateSchedule({
+  serverUrl,
+  apiToken,
+  projectId,
+  schedule,
+  cronFormat,
+  name,
+  active,
+  fetchImpl,
+} = {}) {
+  const scheduleId = schedule?.id;
+  const payload = {
+    ...schedule,
+    id: Number(scheduleId),
+    project_id: Number(projectId),
+    cron_format: String(cronFormat ?? schedule?.cron_format ?? '').trim(),
+    name: name !== undefined ? String(name).trim() : schedule?.name,
+    active: active !== undefined ? Boolean(active) : Boolean(schedule?.active),
+  };
+
+  return requestSemaphore({
+    serverUrl,
+    apiToken,
+    path: `/api/project/${encodeURIComponent(projectId)}/schedules/${encodeURIComponent(scheduleId)}`,
+    method: 'PUT',
+    body: payload,
+    fetchImpl,
+  });
+}
+
+/**
  * GET /api/project/{projectId}/inventory (read-only)
  */
 export async function fetchInventories({ serverUrl, apiToken, projectId, fetchImpl } = {}) {

@@ -1,4 +1,5 @@
 import { stripAnsi } from './ansiParser';
+import { describeCronExpression } from './cronHelpers';
 
 export const ACTIVE_TASK_STATUSES = ['running', 'waiting', 'starting', 'stopping'];
 export const TERMINAL_TASK_STATUSES = ['success', 'error', 'stopped', 'rejected'];
@@ -140,45 +141,7 @@ export function detectFinishedTasks(prevTasks, nextTasks) {
  * Formats common cron macros and simple 5-field expressions in EN or DE.
  */
 export function formatCronSummary(cronExpr, language = 'en') {
-  const raw = String(cronExpr || '').trim();
-  if (!raw) return '—';
-  const isDe = language === 'de';
-
-  const lower = raw.toLowerCase();
-  if (lower === '@hourly') return isDe ? 'Stündlich' : 'Hourly';
-  if (lower === '@daily' || lower === '@midnight') return isDe ? 'Täglich' : 'Daily';
-  if (lower === '@weekly') return isDe ? 'Wöchentlich' : 'Weekly';
-  if (lower === '@monthly') return isDe ? 'Monatlich' : 'Monthly';
-  if (lower === '@yearly' || lower === '@annually') return isDe ? 'Jährlich' : 'Yearly';
-
-  const parts = raw.split(/\s+/);
-  if (parts.length !== 5) return raw;
-  const [min, hour, dom, mon, dow] = parts;
-
-  // Every N minutes: */N * * * *
-  const everyMinMatch = /^\*\/(\d+)$/.exec(min);
-  if (everyMinMatch && hour === '*' && dom === '*' && mon === '*' && dow === '*') {
-    return isDe ? `Alle ${everyMinMatch[1]} Min.` : `Every ${everyMinMatch[1]} min`;
-  }
-
-  // Daily at HH:MM
-  if (/^\d+$/.test(min) && /^\d+$/.test(hour) && dom === '*' && mon === '*' && dow === '*') {
-    const hh = hour.padStart(2, '0');
-    const mm = min.padStart(2, '0');
-    return isDe ? `Täglich um ${hh}:${mm}` : `Daily at ${hh}:${mm}`;
-  }
-
-  // Weekly on single weekday at HH:MM
-  if (/^\d+$/.test(min) && /^\d+$/.test(hour) && dom === '*' && mon === '*' && /^[0-7]$/.test(dow)) {
-    const daysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const daysDe = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-    const dayName = (isDe ? daysDe : daysEn)[Number(dow)];
-    const hh = hour.padStart(2, '0');
-    const mm = min.padStart(2, '0');
-    return isDe ? `${dayName} um ${hh}:${mm}` : `${dayName} at ${hh}:${mm}`;
-  }
-
-  return raw;
+  return describeCronExpression(cronExpr, language);
 }
 
 /**

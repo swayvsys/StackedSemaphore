@@ -1,0 +1,3 @@
+v1.2.0:
+- Added Schedule / Cron Timer Editor in Ops -> Schedules (visual Interval, Daily, Weekly, Monthly builder, 1-tap presets, live preview, validation, and raw 5-field cron input)
+- New Stacked IT-style Semaphore app icon based on the classic 3-dot teal circle motif

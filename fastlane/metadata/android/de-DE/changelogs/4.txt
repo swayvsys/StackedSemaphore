@@ -1,0 +1,3 @@
+v1.2.0:
+- Neuer Schedule- / Cron-Timer-Editor unter Ops -> Schedules (visueller Builder für Intervall, Täglich, Wöchentlich, Monatlich, 1-Tap-Presets, Live-Vorschau, Validierung & freies 5-teiliges Cron-Feld)
+- Neues App-Icon im „Stacked“-IT-Stil basierend auf dem klassischen Teal-Kreis mit 3 Punkten

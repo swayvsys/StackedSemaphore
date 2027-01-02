@@ -24,7 +24,9 @@ import {
   GitBranch,
   Info,
   History,
+  Edit3,
 } from 'lucide-react-native';
+import ScheduleEditModal from '../components/ScheduleEditModal';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 import {
@@ -83,6 +85,7 @@ export default function OpsScreen({
   isLoading = false,
   onRefresh,
   onToggleSchedule,
+  onUpdateSchedule,
   onOpenProjectSwitcher,
 }) {
   const { colors, isTerminal, monoFont, cardRadius } = useTheme();
@@ -90,6 +93,9 @@ export default function OpsScreen({
 
   const [section, setSection] = useState('schedules');
   const [togglingId, setTogglingId] = useState(null);
+  const [editingSchedule, setEditingSchedule] = useState(null);
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+  const [scheduleSaveError, setScheduleSaveError] = useState(null);
   const [expandedInv, setExpandedInv] = useState({});
   const [expandedEnv, setExpandedEnv] = useState({});
   const [copiedId, setCopiedId] = useState('');
@@ -207,6 +213,20 @@ export default function OpsScreen({
       );
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleSaveSchedule = async ({ schedule, name, active, cronFormat }) => {
+    if (!onUpdateSchedule || isSavingSchedule) return;
+    setIsSavingSchedule(true);
+    setScheduleSaveError(null);
+    try {
+      await onUpdateSchedule(schedule, { name, active, cronFormat });
+      setEditingSchedule(null);
+    } catch (err) {
+      setScheduleSaveError(err?.message || t('scheduleModal.saveError'));
+    } finally {
+      setIsSavingSchedule(false);
     }
   };
 
@@ -426,7 +446,15 @@ export default function OpsScreen({
                   }}
                   className="flex-row items-center justify-between"
                 >
-                  <View className="flex-1 pr-3">
+                  <TouchableOpacity
+                    disabled={!onUpdateSchedule}
+                    onPress={() => {
+                      setScheduleSaveError(null);
+                      setEditingSchedule(sched);
+                    }}
+                    activeOpacity={0.75}
+                    className="flex-1 pr-3"
+                  >
                     <Text
                       style={{ color: colors.foreground, fontFamily: monoFont }}
                       className="text-sm font-bold"
@@ -476,16 +504,47 @@ export default function OpsScreen({
                         {cronText} · {isActive ? t('ops.scheduleActive') : t('ops.schedulePaused')}
                       </Text>
                     </View>
+                    {onUpdateSchedule && (
+                      <Text
+                        style={{ color: colors.subtleForeground, fontSize: 10, marginTop: 5 }}
+                      >
+                        {t('ops.scheduleEditHint')}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+
+                  <View style={{ gap: 6 }} className="flex-row items-center">
+                    {onUpdateSchedule && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setScheduleSaveError(null);
+                          setEditingSchedule(sched);
+                        }}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        accessibilityLabel={t('scheduleModal.title')}
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 9,
+                          backgroundColor: colors.background,
+                          borderColor: colors.border,
+                          borderWidth: 1,
+                        }}
+                        className="items-center justify-center"
+                      >
+                        <Edit3 size={14} color={colors.primary} />
+                      </TouchableOpacity>
+                    )}
+                    <Switch
+                      value={isActive}
+                      disabled={togglingId === sched.id}
+                      onValueChange={(val) => handleToggleSchedule(sched, val)}
+                      trackColor={{ false: colors.border, true: colors.primary }}
+                      thumbColor={
+                        isActive ? colors.foreground : colors.mutedForeground
+                      }
+                    />
                   </View>
-                  <Switch
-                    value={isActive}
-                    disabled={togglingId === sched.id}
-                    onValueChange={(val) => handleToggleSchedule(sched, val)}
-                    trackColor={{ false: colors.border, true: colors.primary }}
-                    thumbColor={
-                      isActive ? colors.foreground : colors.mutedForeground
-                    }
-                  />
                 </View>
               );
             })
@@ -1166,6 +1225,25 @@ export default function OpsScreen({
             ))
           ))}
       </ScrollView>
+
+      <ScheduleEditModal
+        visible={Boolean(editingSchedule)}
+        schedule={editingSchedule}
+        templateName={
+          editingSchedule
+            ? templatesById[String(editingSchedule.template_id)]?.name || ''
+            : ''
+        }
+        isSubmitting={isSavingSchedule}
+        error={scheduleSaveError}
+        onCancel={() => {
+          if (!isSavingSchedule) {
+            setEditingSchedule(null);
+            setScheduleSaveError(null);
+          }
+        }}
+        onSave={handleSaveSchedule}
+      />
     </View>
   );
 }
